@@ -1,0 +1,728 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private academic profile document owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "department": { "type": "string", "maxLength": 160 },
+        "academicLevel": { "type": "string", "enum": ["Undergraduate", "Graduate", "Doctoral", "Researcher", "Faculty", "Independent Learner"] },
+        "preferredCitation": { "type": "string", "enum": ["APA 7", "MLA 9", "IEEE", "Chicago", "Harvard", "Vancouver"] },
+        "bio": { "type": "string", "maxLength": 600 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "subscriptionTier": { "type": "string", "enum": ["free", "student", "researcher"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "academicLevel", "preferredCitation", "subscriptionTier", "createdAt", "updatedAt"]
+    },
+    "AcademicProject": {
+      "title": "AcademicProject",
+      "description": "A persistent academic project linking saved files and AI studio sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "studio": { "type": "string", "enum": ["assignment", "matlab", "research", "ai_studio", "data", "writing"] },
+        "status": { "type": "string", "enum": ["active", "in_review", "completed", "archived"] },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "subject", "studio", "status", "wordCount", "createdAt", "updatedAt"]
+    },
+    "SavedFile": {
+      "title": "SavedFile",
+      "description": "User-saved text document, code script, CSV dataset, or exported AI draft.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileType": { "type": "string", "enum": ["markdown", "matlab", "csv", "python", "latex", "text", "json"] },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "contentText": { "type": "string", "maxLength": 500000 },
+        "studio": { "type": "string", "enum": ["assignment", "matlab", "research", "ai_studio", "data", "writing", "general"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "fileType", "mimeType", "sizeBytes", "contentText", "studio", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Persistent AI studio conversation thread owned by a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "studio": { "type": "string", "enum": ["assignment", "matlab", "research", "ai_studio", "data", "writing"] },
+        "messageCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "studio", "messageCount", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Individual message inside a user's conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 60000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "model", "createdAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Persistent workspace preferences per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultStudio": { "type": "string", "enum": ["assignment", "matlab", "research", "ai_studio", "data", "writing"] },
+        "defaultCitation": { "type": "string", "enum": ["APA 7", "MLA 9", "IEEE", "Chicago", "Harvard", "Vancouver"] },
+        "matlabStyle": { "type": "string", "enum": ["commented", "vectorized", "educational", "compact"] },
+        "responseDepth": { "type": "string", "enum": ["concise", "balanced", "comprehensive"] },
+        "autoSaveConversations": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultStudio", "defaultCitation", "matlabStyle", "responseDepth", "autoSaveConversations", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Saved academic assignment containing extracted document text and full submission draft.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "academicLevel": { "type": "string", "enum": ["Undergraduate", "Graduate", "Doctoral", "Researcher", "Faculty", "Independent Learner"] },
+        "responseDepth": { "type": "string", "enum": ["concise", "balanced", "comprehensive"] },
+        "citationStyle": { "type": "string", "enum": ["APA 7", "MLA 9", "IEEE", "Chicago", "Harvard", "Vancouver"] },
+        "sourceFileName": { "type": "string", "maxLength": 180 },
+        "sourceFileType": { "type": "string", "enum": ["text", "pdf", "docx", "image", "markdown", "latex"] },
+        "extractedText": { "type": "string", "maxLength": 150000 },
+        "documentDraft": { "type": "string", "maxLength": 250000 },
+        "questionCount": { "type": "integer" },
+        "solvedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subject", "academicLevel", "responseDepth", "citationStyle", "sourceFileName", "sourceFileType", "extractedText", "documentDraft", "questionCount", "solvedCount", "createdAt", "updatedAt"]
+    },
+    "AssignmentQuestion": {
+      "title": "AssignmentQuestion",
+      "description": "Individual extracted question and structured solution inside an assignment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "integer" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "promptText": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "solved", "error"] },
+        "solutionMarkdown": { "type": "string", "maxLength": 60000 },
+        "editedMarkdown": { "type": "string", "maxLength": 60000 },
+        "simplerExplanation": { "type": "string", "maxLength": 60000 },
+        "alternativeMethods": { "type": "string", "maxLength": 60000 },
+        "diagramSvg": { "type": "string", "maxLength": 20000 },
+        "referencesText": { "type": "string", "maxLength": 8000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderIndex", "label", "promptText", "topic", "status", "solutionMarkdown", "editedMarkdown", "simplerExplanation", "alternativeMethods", "diagramSvg", "referencesText", "model", "updatedAt"]
+    },
+    "AssignmentFollowup": {
+      "title": "AssignmentFollowup",
+      "description": "Follow-up tutor Q&A message tied to a question within an assignment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 30000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "questionId", "role", "content", "model", "createdAt"]
+    },
+    "MatlabProject": {
+      "title": "MatlabProject",
+      "description": "Saved MATLAB/Octave interactive coding project with math derivation, code, and notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedProjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "scriptName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 120000 },
+        "mathDerivation": { "type": "string", "maxLength": 40000 },
+        "explanation": { "type": "string", "maxLength": 40000 },
+        "improvements": { "type": "string", "maxLength": 20000 },
+        "lastRunOutput": { "type": "string", "maxLength": 40000 },
+        "lastRunError": { "type": "string", "maxLength": 12000 },
+        "lastEngine": { "type": "string", "maxLength": 40 },
+        "datasetCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedProjectId", "title", "description", "category", "scriptName", "code", "mathDerivation", "explanation", "improvements", "lastRunOutput", "lastRunError", "lastEngine", "datasetCount", "createdAt", "updatedAt"]
+    },
+    "MatlabRun": {
+      "title": "MatlabRun",
+      "description": "Execution history record inside a MATLAB project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scriptName": { "type": "string", "maxLength": 120 },
+        "codeSnapshot": { "type": "string", "maxLength": 120000 },
+        "engine": { "type": "string", "maxLength": 40 },
+        "exitCode": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "stdout": { "type": "string", "maxLength": 40000 },
+        "stderr": { "type": "string", "maxLength": 12000 },
+        "figureCount": { "type": "integer" },
+        "variablesJson": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scriptName", "codeSnapshot", "engine", "exitCode", "durationMs", "stdout", "stderr", "figureCount", "variablesJson", "createdAt"]
+    },
+    "ResearchProject": {
+      "title": "ResearchProject",
+      "description": "User-owned academic research project with foundation elements, formatting template, and citation style.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedProjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "discipline": { "type": "string", "maxLength": 100 },
+        "topic": { "type": "string", "maxLength": 400 },
+        "problemStatement": { "type": "string", "maxLength": 15000 },
+        "background": { "type": "string", "maxLength": 15000 },
+        "objectives": { "type": "string", "maxLength": 15000 },
+        "researchQuestions": { "type": "string", "maxLength": 15000 },
+        "hypotheses": { "type": "string", "maxLength": 15000 },
+        "significance": { "type": "string", "maxLength": 15000 },
+        "scope": { "type": "string", "maxLength": 15000 },
+        "methodologyType": { "type": "string", "enum": ["quantitative", "qualitative", "mixed", "experimental", "systematic_review"] },
+        "citationStyle": { "type": "string", "enum": ["APA 7", "Harvard", "MLA 9", "Chicago", "IEEE", "Vancouver", "Turabian", "AMA"] },
+        "status": { "type": "string", "enum": ["planning", "drafting", "review", "completed"] },
+        "templateJson": { "type": "string", "maxLength": 6000 },
+        "chapterCount": { "type": "integer" },
+        "sourceCount": { "type": "integer" },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedProjectId", "title", "subtitle", "discipline", "topic", "problemStatement", "background", "objectives", "researchQuestions", "hypotheses", "significance", "scope", "methodologyType", "citationStyle", "status", "templateJson", "chapterCount", "sourceCount", "wordCount", "createdAt", "updatedAt"]
+    },
+    "ResearchChapter": {
+      "title": "ResearchChapter",
+      "description": "Individual customizable chapter/section inside a research project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sectionType": { "type": "string", "enum": ["abstract", "introduction", "literature_review", "methodology", "results", "conclusion", "appendix", "custom"] },
+        "content": { "type": "string", "maxLength": 120000 },
+        "notes": { "type": "string", "maxLength": 8000 },
+        "aiOrigin": { "type": "string", "enum": ["user", "ai_draft", "mixed"] },
+        "wordCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderIndex", "title", "sectionType", "content", "notes", "aiOrigin", "wordCount", "updatedAt"]
+    },
+    "ResearchSource": {
+      "title": "ResearchSource",
+      "description": "Verified academic reference discovered via Crossref, OpenAlex, Semantic Scholar, upload, or manual entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verificationStatus": { "type": "string", "enum": ["verified_api", "user_uploaded", "manual"] },
+        "discoveryProvider": { "type": "string", "enum": ["crossref", "openalex", "semantic_scholar", "upload", "manual"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "authorsJson": { "type": "string", "maxLength": 4000 },
+        "year": { "type": "string", "maxLength": 20 },
+        "journal": { "type": "string", "maxLength": 240 },
+        "volume": { "type": "string", "maxLength": 60 },
+        "issue": { "type": "string", "maxLength": 60 },
+        "pages": { "type": "string", "maxLength": 60 },
+        "doi": { "type": "string", "maxLength": 180 },
+        "url": { "type": "string", "maxLength": 600 },
+        "abstractText": { "type": "string", "maxLength": 15000 },
+        "aiSummary": { "type": "string", "maxLength": 12000 },
+        "tagsJson": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "verificationStatus", "discoveryProvider", "title", "authorsJson", "year", "journal", "volume", "issue", "pages", "doi", "url", "abstractText", "aiSummary", "tagsJson", "createdAt", "updatedAt"]
+    },
+    "ResearchRevision": {
+      "title": "ResearchRevision",
+      "description": "Saved point-in-time chapter snapshot inside a research project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "chapterTitle": { "type": "string", "maxLength": 180 },
+        "contentSnapshot": { "type": "string", "maxLength": 120000 },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "chapterId", "chapterTitle", "contentSnapshot", "wordCount", "createdAt"]
+    },
+    "TutorSession": {
+      "title": "TutorSession",
+      "description": "Personal AI Tutor lesson session including progressive stages, formulas, sanitized SVG visual, verified references, uploaded document text, flashcards, quizzes, and mastery progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedProjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topic": { "type": "string", "maxLength": 1000 },
+        "discipline": { "type": "string", "maxLength": 100 },
+        "level": { "type": "string", "enum": ["beginner", "intermediate", "university", "advanced"] },
+        "mode": { "type": "string", "enum": ["simple", "university", "advanced", "visual", "worked_examples", "exam_prep", "research_based"] },
+        "sourceFileName": { "type": "string", "maxLength": 180 },
+        "sourceFileType": { "type": "string", "enum": ["none", "text", "pdf", "docx", "image", "markdown", "latex"] },
+        "documentText": { "type": "string", "maxLength": 150000 },
+        "chaptersJson": { "type": "string", "maxLength": 30000 },
+        "lessonJson": { "type": "string", "maxLength": 90000 },
+        "visualSvg": { "type": "string", "maxLength": 20000 },
+        "referencesJson": { "type": "string", "maxLength": 40000 },
+        "flashcardsJson": { "type": "string", "maxLength": 40000 },
+        "quizJson": { "type": "string", "maxLength": 45000 },
+        "stagesCompletedJson": { "type": "string", "maxLength": 4000 },
+        "masteryScore": { "type": "integer" },
+        "quizAttemptsCount": { "type": "integer" },
+        "studyMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedProjectId", "title", "topic", "discipline", "level", "mode", "sourceFileName", "sourceFileType", "documentText", "chaptersJson", "lessonJson", "visualSvg", "referencesJson", "flashcardsJson", "quizJson", "stagesCompletedJson", "masteryScore", "quizAttemptsCount", "studyMinutes", "createdAt", "updatedAt"]
+    },
+    "TutorMessage": {
+      "title": "TutorMessage",
+      "description": "Context-preserving follow-up tutoring message linked to a tutor session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 30000 },
+        "citedPages": { "type": "string", "maxLength": 400 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "citedPages", "model", "createdAt"]
+    },
+    "TutorQuizAttempt": {
+      "title": "TutorQuizAttempt",
+      "description": "Graded quiz attempt with AI evaluation feedback and personalized study recommendations.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "answersJson": { "type": "string", "maxLength": 30000 },
+        "recommendations": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scorePercent", "correctCount", "totalCount", "answersJson", "recommendations", "createdAt"]
+    },
+    "DataProject": {
+      "title": "DataProject",
+      "description": "Saved Data Analysis Studio project keeping the original dataset snapshot unchanged alongside inspection metadata, qualitative text, and themes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedProjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "datasetName": { "type": "string", "maxLength": 180 },
+        "sourceFormat": { "type": "string", "enum": ["csv", "xlsx", "json", "tsv", "text", "docx"] },
+        "rowCount": { "type": "integer" },
+        "columnCount": { "type": "integer" },
+        "originalDataJson": { "type": "string", "maxLength": 450000 },
+        "columnsJson": { "type": "string", "maxLength": 20000 },
+        "inspectionJson": { "type": "string", "maxLength": 60000 },
+        "qualitativeText": { "type": "string", "maxLength": 150000 },
+        "themesJson": { "type": "string", "maxLength": 60000 },
+        "notes": { "type": "string", "maxLength": 12000 },
+        "analysisCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedProjectId", "title", "datasetName", "sourceFormat", "rowCount", "columnCount", "originalDataJson", "columnsJson", "inspectionJson", "qualitativeText", "themesJson", "notes", "analysisCount", "createdAt", "updatedAt"]
+    },
+    "DataAnalysisRun": {
+      "title": "DataAnalysisRun",
+      "description": "Reproducible saved statistical or qualitative analysis run belonging to a data project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "kind": { "type": "string", "enum": ["descriptive", "correlation", "regression", "hypothesis", "crosstab", "qualitative"] },
+        "configJson": { "type": "string", "maxLength": 20000 },
+        "resultJson": { "type": "string", "maxLength": 90000 },
+        "aiInterpretation": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "kind", "configJson", "resultJson", "aiInterpretation", "createdAt"]
+    },
+    "WritingDocument": {
+      "title": "WritingDocument",
+      "description": "User-owned AI Writing Studio document storing original draft, revised draft, outline, suggestions, formatting settings, and linked verified citations.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedProjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "documentType": { "type": "string", "enum": ["essay", "report", "dissertation", "proposal", "literature_review", "technical", "professional", "general"] },
+        "tone": { "type": "string", "enum": ["academic", "formal", "technical", "concise", "persuasive", "clear_general"] },
+        "citationStyle": { "type": "string", "enum": ["APA 7", "Harvard", "MLA 9", "Chicago", "IEEE", "Vancouver", "Turabian", "AMA"] },
+        "originalText": { "type": "string", "maxLength": 120000 },
+        "revisedText": { "type": "string", "maxLength": 120000 },
+        "outlineText": { "type": "string", "maxLength": 40000 },
+        "suggestionsJson": { "type": "string", "maxLength": 60000 },
+        "formattingJson": { "type": "string", "maxLength": 4000 },
+        "citedSourceIdsJson": { "type": "string", "maxLength": 10000 },
+        "wordCount": { "type": "integer" },
+        "revisionCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedProjectId", "title", "documentType", "tone", "citationStyle", "originalText", "revisedText", "outlineText", "suggestionsJson", "formattingJson", "citedSourceIdsJson", "wordCount", "revisionCount", "createdAt", "updatedAt"]
+    },
+    "WritingRevision": {
+      "title": "WritingRevision",
+      "description": "Immutable point-in-time snapshot saved inside a writing document.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "toolUsed": { "type": "string", "maxLength": 60 },
+        "contentSnapshot": { "type": "string", "maxLength": 120000 },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "toolUsed", "contentSnapshot", "wordCount", "createdAt"]
+    },
+    "WorkspaceFolder": {
+      "title": "WorkspaceFolder",
+      "description": "User-created folder for organizing documents across the universal document library.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "color": { "type": "string", "enum": ["navy", "blue", "purple", "emerald", "amber", "slate"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "color", "createdAt", "updatedAt"]
+    },
+    "FileMeta": {
+      "title": "FileMeta",
+      "description": "Per-file organization metadata (folder assignment, tags, favorite flag) keyed by fileId.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "tagsJson": { "type": "string", "maxLength": 1000 },
+        "isFavorite": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "folderId", "tagsJson", "isFavorite", "updatedAt"]
+    },
+    "FileVersion": {
+      "title": "FileVersion",
+      "description": "Immutable version snapshot inside a saved file's history subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contentText": { "type": "string", "maxLength": 500000 },
+        "sizeBytes": { "type": "integer" },
+        "source": { "type": "string", "enum": ["manual", "autosave", "restore"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "contentText", "sizeBytes", "source", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable workspace and project activity timeline event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "enum": ["project", "file", "folder", "assignment", "matlab", "research", "tutor", "data", "writing", "conversation"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "studio": { "type": "string", "enum": ["assignment", "matlab", "research", "ai_studio", "data", "writing", "general"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "action", "entityType", "entityId", "title", "studio", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator document granting RBAC management access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "grantedBy", "createdAt"]
+    },
+    "UserControl": {
+      "title": "UserControl",
+      "description": "Admin-managed account suspension and quota override controls separated from user PII profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "suspended": { "type": "boolean" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "dailyAiQuotaOverride": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "suspended", "reason", "dailyAiQuotaOverride", "updatedBy", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global runtime AI model configuration, quotas, rate limits, feature availability, and maintenance mode settings.",
+      "type": "object",
+      "properties": {
+        "activeModel": { "type": "string", "enum": ["gemini-helium", "gemini-2.5-flash", "gemini-2.5-pro"] },
+        "defaultThinkingLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "maxPromptChars": { "type": "integer" },
+        "requestsPerMinute": { "type": "integer" },
+        "aiRequestsPerMinute": { "type": "integer" },
+        "dailyBudgetAlertUsd": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 400 },
+        "enabledTools": { "type": "object" },
+        "tierQuotas": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activeModel", "defaultThinkingLevel", "maxPromptChars", "requestsPerMinute", "aiRequestsPerMinute", "dailyBudgetAlertUsd", "maintenanceMode", "maintenanceMessage", "enabledTools", "tierQuotas", "updatedBy", "updatedAt"]
+    },
+    "PricingPlan": {
+      "title": "PricingPlan",
+      "description": "Admin-managed subscription pricing tier metadata synced to the billing page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["free", "student", "researcher"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "priceMonthlyUsd": { "type": "number" },
+        "audience": { "type": "string", "maxLength": 160 },
+        "dailyAiRequests": { "type": "integer" },
+        "maxStorageMb": { "type": "integer" },
+        "features": { "type": "array" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "priceMonthlyUsd", "audience", "dailyAiRequests", "maxStorageMb", "features", "active", "updatedAt"]
+    },
+    "PlatformAnnouncement": {
+      "title": "PlatformAnnouncement",
+      "description": "Platform-wide administrative announcement banner shown to signed-in scholars.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "kind": { "type": "string", "enum": ["info", "warning", "maintenance", "feature"] },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "kind", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PaymentEvent": {
+      "title": "PaymentEvent",
+      "description": "Recorded billing transaction or manual subscription adjustment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["free", "student", "researcher"] },
+        "amountUsd": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["succeeded", "pending", "failed", "refunded"] },
+        "provider": { "type": "string", "enum": ["stripe", "manual"] },
+        "referenceId": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planId", "amountUsd", "currency", "status", "provider", "referenceId", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable append-only audit trail recording sensitive administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["user", "admin", "plan", "config", "announcement", "rate_limit", "system"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile containing PII (email); strictly owner-only."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/AcademicProject" },
+      "description": "User-owned academic projects."
+    },
+    "/files/{fileId}": {
+      "schema": { "$ref": "#/entities/SavedFile" },
+      "description": "User-owned saved text files, MATLAB scripts, datasets, and drafts."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-owned conversation threads across studios."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Subcollection of messages belonging to a conversation thread."
+    },
+    "/settings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User-owned workspace preferences."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "User-owned assignments with extracted text and formatted drafts."
+    },
+    "/assignments/{assignmentId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/AssignmentQuestion" },
+      "description": "Extracted assignment questions and generated/edited solutions."
+    },
+    "/assignments/{assignmentId}/followups/{messageId}": {
+      "schema": { "$ref": "#/entities/AssignmentFollowup" },
+      "description": "Follow-up tutoring conversation messages linked to an assignment."
+    },
+    "/matlabProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/MatlabProject" },
+      "description": "User-owned interactive MATLAB/Octave Lab projects."
+    },
+    "/matlabProjects/{projectId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/MatlabRun" },
+      "description": "Real execution history records belonging to a MATLAB project."
+    },
+    "/researchProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/ResearchProject" },
+      "description": "User-owned academic research projects with templates and citation settings."
+    },
+    "/researchProjects/{projectId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/ResearchChapter" },
+      "description": "Ordered customizable academic chapters belonging to a research project."
+    },
+    "/researchProjects/{projectId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/ResearchSource" },
+      "description": "Verified reference manager library for a research project."
+    },
+    "/researchProjects/{projectId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/ResearchRevision" },
+      "description": "Saved chapter revision snapshots belonging to a research project."
+    },
+    "/tutorSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TutorSession" },
+      "description": "User-owned Personal Academic Tutor lessons, study materials, and progress."
+    },
+    "/tutorSessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TutorMessage" },
+      "description": "Follow-up tutoring messages preserving lesson and document context."
+    },
+    "/tutorSessions/{sessionId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TutorQuizAttempt" },
+      "description": "Graded quiz attempts and personalized recommendations for a tutor session."
+    },
+    "/dataProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/DataProject" },
+      "description": "User-owned data analysis projects preserving immutable original dataset snapshots."
+    },
+    "/dataProjects/{projectId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/DataAnalysisRun" },
+      "description": "Reproducible statistical and qualitative analysis runs belonging to a data project."
+    },
+    "/writingDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/WritingDocument" },
+      "description": "User-owned AI Writing Studio documents with side-by-side drafts, suggestions, and formatting."
+    },
+    "/writingDocuments/{docId}/revisions/{revId}": {
+      "schema": { "$ref": "#/entities/WritingRevision" },
+      "description": "Immutable revision history snapshots belonging to a writing document."
+    },
+    "/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/WorkspaceFolder" },
+      "description": "User-owned folders for organizing documents in the universal document library."
+    },
+    "/fileMeta/{fileId}": {
+      "schema": { "$ref": "#/entities/FileMeta" },
+      "description": "Folder, tag, and favorite metadata associated with a saved file."
+    },
+    "/files/{fileId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/FileVersion" },
+      "description": "Immutable historical version snapshots for a saved file."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable activity history events across projects, files, and studios."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator role assignments for RBAC."
+    },
+    "/userControls/{userId}": {
+      "schema": { "$ref": "#/entities/UserControl" },
+      "description": "Admin-managed user suspension flags and daily quota overrides."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration (single 'global' document)."
+    },
+    "/pricingPlans/{planId}": {
+      "schema": { "$ref": "#/entities/PricingPlan" },
+      "description": "Publicly readable pricing plans editable only by administrators."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/PlatformAnnouncement" },
+      "description": "Platform-wide announcements managed by administrators."
+    },
+    "/paymentEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/PaymentEvent" },
+      "description": "Payment monitoring records scoped to owner or administrators."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable append-only audit log of sensitive administrative actions."
+    }
+  }
+}

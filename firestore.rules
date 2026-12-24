@@ -1,0 +1,1307 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'marykwambokaontieri@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStudio(val) {
+      return val in ['assignment', 'matlab', 'research', 'ai_studio', 'data', 'writing'];
+    }
+
+    function isCitation(val) {
+      return val in ['APA 7', 'MLA 9', 'IEEE', 'Chicago', 'Harvard', 'Vancouver'];
+    }
+
+    function isAcademicLevel(val) {
+      return val in ['Undergraduate', 'Graduate', 'Doctoral', 'Researcher', 'Faculty', 'Independent Learner'];
+    }
+
+    function isProjectStatus(val) {
+      return val in ['active', 'in_review', 'completed', 'archived'];
+    }
+
+    function isFileType(val) {
+      return val in ['markdown', 'matlab', 'csv', 'python', 'latex', 'text', 'json'];
+    }
+
+    function isMatlabStyle(val) {
+      return val in ['commented', 'vectorized', 'educational', 'compact'];
+    }
+
+    function isResponseDepth(val) {
+      return val in ['concise', 'balanced', 'comprehensive'];
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.institution is string && data.institution.size() <= 160
+        && data.department is string && data.department.size() <= 160
+        && data.academicLevel is string && isAcademicLevel(data.academicLevel)
+        && data.preferredCitation is string && isCitation(data.preferredCitation)
+        && data.bio is string && data.bio.size() <= 600
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.subscriptionTier is string && data.subscriptionTier in ['free', 'student', 'researcher']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserSettings
+    function isValidUserSettings(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.defaultStudio is string && isStudio(data.defaultStudio)
+        && data.defaultCitation is string && isCitation(data.defaultCitation)
+        && data.matlabStyle is string && isMatlabStyle(data.matlabStyle)
+        && data.responseDepth is string && isResponseDepth(data.responseDepth)
+        && data.autoSaveConversations is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AcademicProject
+    function isValidProject(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 1500
+        && data.subject is string && data.subject.size() <= 100
+        && data.studio is string && isStudio(data.studio)
+        && data.status is string && isProjectStatus(data.status)
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 5000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SavedFile
+    function isValidSavedFile(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.projectId is string && data.projectId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.fileType is string && isFileType(data.fileType)
+        && data.mimeType is string && data.mimeType.size() <= 120
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 600000
+        && data.contentText is string && data.contentText.size() <= 500000
+        && data.studio is string && (isStudio(data.studio) || data.studio == 'general')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Conversation
+    function isValidConversation(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.projectId is string && data.projectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.studio is string && isStudio(data.studio)
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ConversationMessage
+    function isValidMessage(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 60000
+        && data.model is string && data.model.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // /users/{userId} — strictly private PII isolation (ordinary students cannot list)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'institution', 'department', 'academicLevel', 'preferredCitation', 'bio', 'photoURL', 'subscriptionTier', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'institution', 'department', 'academicLevel', 'preferredCitation', 'bio', 'photoURL', 'subscriptionTier', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && incoming().subscriptionTier == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && (
+          (
+            userId == request.auth.uid
+            && isValidUserProfile(incoming())
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().subscriptionTier == existing().subscriptionTier
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'department', 'academicLevel', 'preferredCitation', 'bio', 'updatedAt'])
+          ) || (
+            isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().createdAt == existing().createdAt
+            && incoming().subscriptionTier is string
+            && incoming().subscriptionTier in ['free', 'student', 'researcher']
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['subscriptionTier', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // /settings/{userId} — strictly owner-only
+    match /settings/{userId} {
+      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'defaultStudio', 'defaultCitation', 'matlabStyle', 'responseDepth', 'autoSaveConversations', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'defaultStudio', 'defaultCitation', 'matlabStyle', 'responseDepth', 'autoSaveConversations', 'updatedAt'])
+        && isValidUserSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultStudio', 'defaultCitation', 'matlabStyle', 'responseDepth', 'autoSaveConversations', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // /projects/{projectId} — strictly owner-scoped
+    match /projects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && incoming().keys().hasAll(['ownerId', 'title', 'description', 'subject', 'studio', 'status', 'wordCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'title', 'description', 'subject', 'studio', 'status', 'wordCount', 'createdAt', 'updatedAt'])
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'subject', 'status', 'wordCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+    }
+
+    // /files/{fileId} — strictly owner-scoped
+    match /files/{fileId} {
+      allow get: if isVerified() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(fileId)
+        && incoming().keys().hasAll(['ownerId', 'projectId', 'name', 'fileType', 'mimeType', 'sizeBytes', 'contentText', 'studio', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'projectId', 'name', 'fileType', 'mimeType', 'sizeBytes', 'contentText', 'studio', 'createdAt', 'updatedAt'])
+        && isValidSavedFile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(fileId)
+        && existing().ownerId == request.auth.uid
+        && isValidSavedFile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'contentText', 'sizeBytes', 'projectId', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /files/{fileId}/versions/{versionId} — immutable version snapshots
+      match /versions/{versionId} {
+        function parentFileOwned() {
+          return exists(/databases/$(database)/documents/files/$(fileId))
+            && get(/databases/$(database)/documents/files/$(fileId)).data.ownerId == request.auth.uid;
+        }
+
+        function isValidFileVersion(data) {
+          return data.ownerId is string
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+            && data.contentText is string && data.contentText.size() <= 500000
+            && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 600000
+            && data.source is string && data.source in ['manual', 'autosave', 'restore']
+            && data.createdAt is timestamp;
+        }
+
+        allow get: if isVerified() && isValidId(fileId) && isValidId(versionId) && parentFileOwned();
+        allow list: if isVerified() && parentFileOwned();
+        allow create: if isVerified()
+          && isValidId(fileId)
+          && isValidId(versionId)
+          && incoming().keys().hasAll(['ownerId', 'label', 'contentText', 'sizeBytes', 'source', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'label', 'contentText', 'sizeBytes', 'source', 'createdAt'])
+          && isValidFileVersion(incoming())
+          && incoming().createdAt == request.time
+          && parentFileOwned();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(fileId) && isValidId(versionId) && parentFileOwned();
+      }
+    }
+
+    // /conversations/{conversationId} — strictly owner-scoped
+    match /conversations/{conversationId} {
+      allow get: if isVerified() && isValidId(conversationId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(conversationId)
+        && incoming().keys().hasAll(['ownerId', 'projectId', 'title', 'studio', 'messageCount', 'lastMessagePreview', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'projectId', 'title', 'studio', 'messageCount', 'lastMessagePreview', 'createdAt', 'updatedAt'])
+        && isValidConversation(incoming())
+        && incoming().messageCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(conversationId)
+        && existing().ownerId == request.auth.uid
+        && isValidConversation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'lastMessagePreview', 'updatedAt'])
+            && incoming().messageCount == existing().messageCount + 1
+          )
+        );
+      allow delete: if isVerified() && isValidId(conversationId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /conversations/{conversationId}/messages/{messageId}
+      match /messages/{messageId} {
+        function parentOwnedByUser() {
+          return exists(/databases/$(database)/documents/conversations/$(conversationId))
+            && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(conversationId) && isValidId(messageId) && parentOwnedByUser();
+        allow list: if isVerified() && parentOwnedByUser();
+        allow create: if isVerified()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && incoming().keys().hasAll(['ownerId', 'role', 'content', 'model', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'role', 'content', 'model', 'createdAt'])
+          && isValidMessage(incoming())
+          && incoming().createdAt == request.time
+          && parentOwnedByUser();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(conversationId) && isValidId(messageId) && parentOwnedByUser();
+      }
+    }
+
+    // Validation Blueprint: Assignment
+    function isValidAssignment(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.projectId is string && data.projectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.subject is string && data.subject.size() <= 100
+        && data.academicLevel is string && isAcademicLevel(data.academicLevel)
+        && data.responseDepth is string && isResponseDepth(data.responseDepth)
+        && data.citationStyle is string && isCitation(data.citationStyle)
+        && data.sourceFileName is string && data.sourceFileName.size() <= 180
+        && data.sourceFileType is string && data.sourceFileType in ['text', 'pdf', 'docx', 'image', 'markdown', 'latex']
+        && data.extractedText is string && data.extractedText.size() <= 150000
+        && data.documentDraft is string && data.documentDraft.size() <= 250000
+        && data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 100
+        && data.solvedCount is int && data.solvedCount >= 0 && data.solvedCount <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AssignmentQuestion
+    function isValidAssignmentQuestion(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
+        && data.promptText is string && data.promptText.size() >= 1 && data.promptText.size() <= 12000
+        && data.topic is string && data.topic.size() <= 120
+        && data.status is string && data.status in ['pending', 'solved', 'error']
+        && data.solutionMarkdown is string && data.solutionMarkdown.size() <= 60000
+        && data.editedMarkdown is string && data.editedMarkdown.size() <= 60000
+        && data.simplerExplanation is string && data.simplerExplanation.size() <= 60000
+        && data.alternativeMethods is string && data.alternativeMethods.size() <= 60000
+        && data.diagramSvg is string && data.diagramSvg.size() <= 20000
+        && data.referencesText is string && data.referencesText.size() <= 8000
+        && data.model is string && data.model.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AssignmentFollowup
+    function isValidAssignmentFollowup(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.questionId is string && isValidId(data.questionId)
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 30000
+        && data.model is string && data.model.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // /assignments/{assignmentId} — strictly owner-scoped
+    match /assignments/{assignmentId} {
+      allow get: if isVerified() && isValidId(assignmentId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(assignmentId)
+        && incoming().keys().hasAll(['ownerId', 'projectId', 'title', 'subject', 'academicLevel', 'responseDepth', 'citationStyle', 'sourceFileName', 'sourceFileType', 'extractedText', 'documentDraft', 'questionCount', 'solvedCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'projectId', 'title', 'subject', 'academicLevel', 'responseDepth', 'citationStyle', 'sourceFileName', 'sourceFileType', 'extractedText', 'documentDraft', 'questionCount', 'solvedCount', 'createdAt', 'updatedAt'])
+        && isValidAssignment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(assignmentId)
+        && existing().ownerId == request.auth.uid
+        && isValidAssignment(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'title', 'subject', 'academicLevel', 'responseDepth', 'citationStyle', 'documentDraft', 'questionCount', 'solvedCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(assignmentId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /assignments/{assignmentId}/questions/{questionId}
+      match /questions/{questionId} {
+        function parentAssignmentOwned() {
+          return exists(/databases/$(database)/documents/assignments/$(assignmentId))
+            && get(/databases/$(database)/documents/assignments/$(assignmentId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(assignmentId) && isValidId(questionId) && parentAssignmentOwned();
+        allow list: if isVerified() && parentAssignmentOwned();
+        allow create: if isVerified()
+          && isValidId(assignmentId)
+          && isValidId(questionId)
+          && incoming().keys().hasAll(['ownerId', 'orderIndex', 'label', 'promptText', 'topic', 'status', 'solutionMarkdown', 'editedMarkdown', 'simplerExplanation', 'alternativeMethods', 'diagramSvg', 'referencesText', 'model', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'orderIndex', 'label', 'promptText', 'topic', 'status', 'solutionMarkdown', 'editedMarkdown', 'simplerExplanation', 'alternativeMethods', 'diagramSvg', 'referencesText', 'model', 'updatedAt'])
+          && isValidAssignmentQuestion(incoming())
+          && incoming().updatedAt == request.time
+          && parentAssignmentOwned();
+        allow update: if isVerified()
+          && isValidId(assignmentId)
+          && isValidId(questionId)
+          && existing().ownerId == request.auth.uid
+          && isValidAssignmentQuestion(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'promptText', 'topic', 'status', 'solutionMarkdown', 'editedMarkdown', 'simplerExplanation', 'alternativeMethods', 'diagramSvg', 'referencesText', 'model', 'updatedAt'])
+          && parentAssignmentOwned();
+        allow delete: if isVerified() && isValidId(assignmentId) && isValidId(questionId) && parentAssignmentOwned();
+      }
+
+      // Subcollection: /assignments/{assignmentId}/followups/{messageId}
+      match /followups/{messageId} {
+        function parentAssignmentOwnedFollowup() {
+          return exists(/databases/$(database)/documents/assignments/$(assignmentId))
+            && get(/databases/$(database)/documents/assignments/$(assignmentId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(assignmentId) && isValidId(messageId) && parentAssignmentOwnedFollowup();
+        allow list: if isVerified() && parentAssignmentOwnedFollowup();
+        allow create: if isVerified()
+          && isValidId(assignmentId)
+          && isValidId(messageId)
+          && incoming().keys().hasAll(['ownerId', 'questionId', 'role', 'content', 'model', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'questionId', 'role', 'content', 'model', 'createdAt'])
+          && isValidAssignmentFollowup(incoming())
+          && incoming().createdAt == request.time
+          && parentAssignmentOwnedFollowup();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(assignmentId) && isValidId(messageId) && parentAssignmentOwnedFollowup();
+      }
+    }
+
+    // Validation Blueprint: MatlabProject
+    function isValidMatlabProject(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.linkedProjectId is string && data.linkedProjectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.description is string && data.description.size() <= 2000
+        && data.category is string && data.category.size() <= 80
+        && data.scriptName is string && data.scriptName.size() >= 1 && data.scriptName.size() <= 120
+        && data.code is string && data.code.size() <= 120000
+        && data.mathDerivation is string && data.mathDerivation.size() <= 40000
+        && data.explanation is string && data.explanation.size() <= 40000
+        && data.improvements is string && data.improvements.size() <= 20000
+        && data.lastRunOutput is string && data.lastRunOutput.size() <= 40000
+        && data.lastRunError is string && data.lastRunError.size() <= 12000
+        && data.lastEngine is string && data.lastEngine.size() <= 40
+        && data.datasetCount is int && data.datasetCount >= 0 && data.datasetCount <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: MatlabRun
+    function isValidMatlabRun(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.scriptName is string && data.scriptName.size() <= 120
+        && data.codeSnapshot is string && data.codeSnapshot.size() <= 120000
+        && data.engine is string && data.engine.size() <= 40
+        && data.exitCode is int && data.exitCode >= -255 && data.exitCode <= 255
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 120000
+        && data.stdout is string && data.stdout.size() <= 40000
+        && data.stderr is string && data.stderr.size() <= 12000
+        && data.figureCount is int && data.figureCount >= 0 && data.figureCount <= 20
+        && data.variablesJson is string && data.variablesJson.size() <= 30000
+        && data.createdAt is timestamp;
+    }
+
+    // /matlabProjects/{projectId} — strictly owner-scoped
+    match /matlabProjects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && incoming().keys().hasAll(['ownerId', 'linkedProjectId', 'title', 'description', 'category', 'scriptName', 'code', 'mathDerivation', 'explanation', 'improvements', 'lastRunOutput', 'lastRunError', 'lastEngine', 'datasetCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'linkedProjectId', 'title', 'description', 'category', 'scriptName', 'code', 'mathDerivation', 'explanation', 'improvements', 'lastRunOutput', 'lastRunError', 'lastEngine', 'datasetCount', 'createdAt', 'updatedAt'])
+        && isValidMatlabProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidMatlabProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedProjectId', 'title', 'description', 'category', 'scriptName', 'code', 'mathDerivation', 'explanation', 'improvements', 'lastRunOutput', 'lastRunError', 'lastEngine', 'datasetCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /matlabProjects/{projectId}/runs/{runId}
+      match /runs/{runId} {
+        function parentMatlabOwned() {
+          return exists(/databases/$(database)/documents/matlabProjects/$(projectId))
+            && get(/databases/$(database)/documents/matlabProjects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(projectId) && isValidId(runId) && parentMatlabOwned();
+        allow list: if isVerified() && parentMatlabOwned();
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(runId)
+          && incoming().keys().hasAll(['ownerId', 'scriptName', 'codeSnapshot', 'engine', 'exitCode', 'durationMs', 'stdout', 'stderr', 'figureCount', 'variablesJson', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'scriptName', 'codeSnapshot', 'engine', 'exitCode', 'durationMs', 'stdout', 'stderr', 'figureCount', 'variablesJson', 'createdAt'])
+          && isValidMatlabRun(incoming())
+          && incoming().createdAt == request.time
+          && parentMatlabOwned();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(runId) && parentMatlabOwned();
+      }
+    }
+
+    // Validation Blueprint: ResearchProject
+    function isValidResearchProject(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.linkedProjectId is string && data.linkedProjectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
+        && data.subtitle is string && data.subtitle.size() <= 240
+        && data.discipline is string && data.discipline.size() <= 100
+        && data.topic is string && data.topic.size() <= 400
+        && data.problemStatement is string && data.problemStatement.size() <= 15000
+        && data.background is string && data.background.size() <= 15000
+        && data.objectives is string && data.objectives.size() <= 15000
+        && data.researchQuestions is string && data.researchQuestions.size() <= 15000
+        && data.hypotheses is string && data.hypotheses.size() <= 15000
+        && data.significance is string && data.significance.size() <= 15000
+        && data.scope is string && data.scope.size() <= 15000
+        && data.methodologyType is string && data.methodologyType in ['quantitative', 'qualitative', 'mixed', 'experimental', 'systematic_review']
+        && data.citationStyle is string && data.citationStyle in ['APA 7', 'Harvard', 'MLA 9', 'Chicago', 'IEEE', 'Vancouver', 'Turabian', 'AMA']
+        && data.status is string && data.status in ['planning', 'drafting', 'review', 'completed']
+        && data.templateJson is string && data.templateJson.size() <= 6000
+        && data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 80
+        && data.sourceCount is int && data.sourceCount >= 0 && data.sourceCount <= 500
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 5000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ResearchChapter
+    function isValidResearchChapter(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.sectionType is string && data.sectionType in ['abstract', 'introduction', 'literature_review', 'methodology', 'results', 'conclusion', 'appendix', 'custom']
+        && data.content is string && data.content.size() <= 120000
+        && data.notes is string && data.notes.size() <= 8000
+        && data.aiOrigin is string && data.aiOrigin in ['user', 'ai_draft', 'mixed']
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 200000
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ResearchSource
+    function isValidResearchSource(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.verificationStatus is string && data.verificationStatus in ['verified_api', 'user_uploaded', 'manual']
+        && data.discoveryProvider is string && data.discoveryProvider in ['crossref', 'openalex', 'semantic_scholar', 'upload', 'manual']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 400
+        && data.authorsJson is string && data.authorsJson.size() <= 4000
+        && data.year is string && data.year.size() <= 20
+        && data.journal is string && data.journal.size() <= 240
+        && data.volume is string && data.volume.size() <= 60
+        && data.issue is string && data.issue.size() <= 60
+        && data.pages is string && data.pages.size() <= 60
+        && data.doi is string && data.doi.size() <= 180
+        && data.url is string && data.url.size() <= 600
+        && data.abstractText is string && data.abstractText.size() <= 15000
+        && data.aiSummary is string && data.aiSummary.size() <= 12000
+        && data.tagsJson is string && data.tagsJson.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ResearchRevision
+    function isValidResearchRevision(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.label is string && data.label.size() <= 120
+        && data.chapterId is string && data.chapterId.size() <= 128
+        && data.chapterTitle is string && data.chapterTitle.size() <= 180
+        && data.contentSnapshot is string && data.contentSnapshot.size() <= 120000
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 200000
+        && data.createdAt is timestamp;
+    }
+
+    // /researchProjects/{projectId} — strictly owner-scoped
+    match /researchProjects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && incoming().keys().hasAll(['ownerId', 'linkedProjectId', 'title', 'subtitle', 'discipline', 'topic', 'problemStatement', 'background', 'objectives', 'researchQuestions', 'hypotheses', 'significance', 'scope', 'methodologyType', 'citationStyle', 'status', 'templateJson', 'chapterCount', 'sourceCount', 'wordCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'linkedProjectId', 'title', 'subtitle', 'discipline', 'topic', 'problemStatement', 'background', 'objectives', 'researchQuestions', 'hypotheses', 'significance', 'scope', 'methodologyType', 'citationStyle', 'status', 'templateJson', 'chapterCount', 'sourceCount', 'wordCount', 'createdAt', 'updatedAt'])
+        && isValidResearchProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidResearchProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedProjectId', 'title', 'subtitle', 'discipline', 'topic', 'problemStatement', 'background', 'objectives', 'researchQuestions', 'hypotheses', 'significance', 'scope', 'methodologyType', 'citationStyle', 'status', 'templateJson', 'chapterCount', 'sourceCount', 'wordCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /researchProjects/{projectId}/chapters/{chapterId}
+      match /chapters/{chapterId} {
+        function parentResearchOwned() {
+          return exists(/databases/$(database)/documents/researchProjects/$(projectId))
+            && get(/databases/$(database)/documents/researchProjects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(projectId) && isValidId(chapterId) && parentResearchOwned();
+        allow list: if isVerified() && parentResearchOwned();
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(chapterId)
+          && incoming().keys().hasAll(['ownerId', 'orderIndex', 'title', 'sectionType', 'content', 'notes', 'aiOrigin', 'wordCount', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'orderIndex', 'title', 'sectionType', 'content', 'notes', 'aiOrigin', 'wordCount', 'updatedAt'])
+          && isValidResearchChapter(incoming())
+          && incoming().updatedAt == request.time
+          && parentResearchOwned();
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(chapterId)
+          && existing().ownerId == request.auth.uid
+          && isValidResearchChapter(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'title', 'sectionType', 'content', 'notes', 'aiOrigin', 'wordCount', 'updatedAt'])
+          && parentResearchOwned();
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(chapterId) && parentResearchOwned();
+      }
+
+      // Subcollection: /researchProjects/{projectId}/sources/{sourceId}
+      match /sources/{sourceId} {
+        function parentResearchOwnedSource() {
+          return exists(/databases/$(database)/documents/researchProjects/$(projectId))
+            && get(/databases/$(database)/documents/researchProjects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(projectId) && isValidId(sourceId) && parentResearchOwnedSource();
+        allow list: if isVerified() && parentResearchOwnedSource();
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(sourceId)
+          && incoming().keys().hasAll(['ownerId', 'verificationStatus', 'discoveryProvider', 'title', 'authorsJson', 'year', 'journal', 'volume', 'issue', 'pages', 'doi', 'url', 'abstractText', 'aiSummary', 'tagsJson', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'verificationStatus', 'discoveryProvider', 'title', 'authorsJson', 'year', 'journal', 'volume', 'issue', 'pages', 'doi', 'url', 'abstractText', 'aiSummary', 'tagsJson', 'createdAt', 'updatedAt'])
+          && isValidResearchSource(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentResearchOwnedSource();
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(sourceId)
+          && existing().ownerId == request.auth.uid
+          && isValidResearchSource(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'authorsJson', 'year', 'journal', 'volume', 'issue', 'pages', 'doi', 'url', 'abstractText', 'aiSummary', 'tagsJson', 'updatedAt'])
+          && parentResearchOwnedSource();
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(sourceId) && parentResearchOwnedSource();
+      }
+
+      // Subcollection: /researchProjects/{projectId}/revisions/{revisionId}
+      match /revisions/{revisionId} {
+        function parentResearchOwnedRev() {
+          return exists(/databases/$(database)/documents/researchProjects/$(projectId))
+            && get(/databases/$(database)/documents/researchProjects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(projectId) && isValidId(revisionId) && parentResearchOwnedRev();
+        allow list: if isVerified() && parentResearchOwnedRev();
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(revisionId)
+          && incoming().keys().hasAll(['ownerId', 'label', 'chapterId', 'chapterTitle', 'contentSnapshot', 'wordCount', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'label', 'chapterId', 'chapterTitle', 'contentSnapshot', 'wordCount', 'createdAt'])
+          && isValidResearchRevision(incoming())
+          && incoming().createdAt == request.time
+          && parentResearchOwnedRev();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(revisionId) && parentResearchOwnedRev();
+      }
+    }
+
+    // Validation Blueprint: TutorSession
+    function isValidTutorSession(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.linkedProjectId is string && data.linkedProjectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.topic is string && data.topic.size() <= 1000
+        && data.discipline is string && data.discipline.size() <= 100
+        && data.level is string && data.level in ['beginner', 'intermediate', 'university', 'advanced']
+        && data.mode is string && data.mode in ['simple', 'university', 'advanced', 'visual', 'worked_examples', 'exam_prep', 'research_based']
+        && data.sourceFileName is string && data.sourceFileName.size() <= 180
+        && data.sourceFileType is string && data.sourceFileType in ['none', 'text', 'pdf', 'docx', 'image', 'markdown', 'latex']
+        && data.documentText is string && data.documentText.size() <= 150000
+        && data.chaptersJson is string && data.chaptersJson.size() <= 30000
+        && data.lessonJson is string && data.lessonJson.size() <= 90000
+        && data.visualSvg is string && data.visualSvg.size() <= 20000
+        && data.referencesJson is string && data.referencesJson.size() <= 40000
+        && data.flashcardsJson is string && data.flashcardsJson.size() <= 40000
+        && data.quizJson is string && data.quizJson.size() <= 45000
+        && data.stagesCompletedJson is string && data.stagesCompletedJson.size() <= 4000
+        && data.masteryScore is int && data.masteryScore >= 0 && data.masteryScore <= 100
+        && data.quizAttemptsCount is int && data.quizAttemptsCount >= 0 && data.quizAttemptsCount <= 10000
+        && data.studyMinutes is int && data.studyMinutes >= 0 && data.studyMinutes <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: TutorMessage
+    function isValidTutorMessage(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 30000
+        && data.citedPages is string && data.citedPages.size() <= 400
+        && data.model is string && data.model.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: TutorQuizAttempt
+    function isValidTutorQuizAttempt(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100
+        && data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 100
+        && data.answersJson is string && data.answersJson.size() <= 30000
+        && data.recommendations is string && data.recommendations.size() <= 8000
+        && data.createdAt is timestamp;
+    }
+
+    // /tutorSessions/{sessionId} — strictly owner-scoped
+    match /tutorSessions/{sessionId} {
+      allow get: if isVerified() && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(sessionId)
+        && incoming().keys().hasAll(['ownerId', 'linkedProjectId', 'title', 'topic', 'discipline', 'level', 'mode', 'sourceFileName', 'sourceFileType', 'documentText', 'chaptersJson', 'lessonJson', 'visualSvg', 'referencesJson', 'flashcardsJson', 'quizJson', 'stagesCompletedJson', 'masteryScore', 'quizAttemptsCount', 'studyMinutes', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'linkedProjectId', 'title', 'topic', 'discipline', 'level', 'mode', 'sourceFileName', 'sourceFileType', 'documentText', 'chaptersJson', 'lessonJson', 'visualSvg', 'referencesJson', 'flashcardsJson', 'quizJson', 'stagesCompletedJson', 'masteryScore', 'quizAttemptsCount', 'studyMinutes', 'createdAt', 'updatedAt'])
+        && isValidTutorSession(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(sessionId)
+        && existing().ownerId == request.auth.uid
+        && isValidTutorSession(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedProjectId', 'title', 'topic', 'discipline', 'level', 'mode', 'sourceFileName', 'sourceFileType', 'documentText', 'chaptersJson', 'lessonJson', 'visualSvg', 'referencesJson', 'flashcardsJson', 'quizJson', 'stagesCompletedJson', 'masteryScore', 'quizAttemptsCount', 'studyMinutes', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /tutorSessions/{sessionId}/messages/{messageId}
+      match /messages/{messageId} {
+        function parentTutorOwned() {
+          return exists(/databases/$(database)/documents/tutorSessions/$(sessionId))
+            && get(/databases/$(database)/documents/tutorSessions/$(sessionId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(sessionId) && isValidId(messageId) && parentTutorOwned();
+        allow list: if isVerified() && parentTutorOwned();
+        allow create: if isVerified()
+          && isValidId(sessionId)
+          && isValidId(messageId)
+          && incoming().keys().hasAll(['ownerId', 'role', 'content', 'citedPages', 'model', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'role', 'content', 'citedPages', 'model', 'createdAt'])
+          && isValidTutorMessage(incoming())
+          && incoming().createdAt == request.time
+          && parentTutorOwned();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(sessionId) && isValidId(messageId) && parentTutorOwned();
+      }
+
+      // Subcollection: /tutorSessions/{sessionId}/attempts/{attemptId}
+      match /attempts/{attemptId} {
+        function parentTutorOwnedAttempt() {
+          return exists(/databases/$(database)/documents/tutorSessions/$(sessionId))
+            && get(/databases/$(database)/documents/tutorSessions/$(sessionId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(sessionId) && isValidId(attemptId) && parentTutorOwnedAttempt();
+        allow list: if isVerified() && parentTutorOwnedAttempt();
+        allow create: if isVerified()
+          && isValidId(sessionId)
+          && isValidId(attemptId)
+          && incoming().keys().hasAll(['ownerId', 'scorePercent', 'correctCount', 'totalCount', 'answersJson', 'recommendations', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'scorePercent', 'correctCount', 'totalCount', 'answersJson', 'recommendations', 'createdAt'])
+          && isValidTutorQuizAttempt(incoming())
+          && incoming().createdAt == request.time
+          && parentTutorOwnedAttempt();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(sessionId) && isValidId(attemptId) && parentTutorOwnedAttempt();
+      }
+    }
+
+    // Validation Blueprint: DataProject
+    function isValidDataProject(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.linkedProjectId is string && data.linkedProjectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.datasetName is string && data.datasetName.size() <= 180
+        && data.sourceFormat is string && data.sourceFormat in ['csv', 'xlsx', 'json', 'tsv', 'text', 'docx']
+        && data.rowCount is int && data.rowCount >= 0 && data.rowCount <= 50000
+        && data.columnCount is int && data.columnCount >= 0 && data.columnCount <= 500
+        && data.originalDataJson is string && data.originalDataJson.size() <= 450000
+        && data.columnsJson is string && data.columnsJson.size() <= 20000
+        && data.inspectionJson is string && data.inspectionJson.size() <= 60000
+        && data.qualitativeText is string && data.qualitativeText.size() <= 150000
+        && data.themesJson is string && data.themesJson.size() <= 60000
+        && data.notes is string && data.notes.size() <= 12000
+        && data.analysisCount is int && data.analysisCount >= 0 && data.analysisCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: DataAnalysisRun
+    function isValidDataAnalysisRun(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 180
+        && data.kind is string && data.kind in ['descriptive', 'correlation', 'regression', 'hypothesis', 'crosstab', 'qualitative']
+        && data.configJson is string && data.configJson.size() <= 20000
+        && data.resultJson is string && data.resultJson.size() <= 90000
+        && data.aiInterpretation is string && data.aiInterpretation.size() <= 30000
+        && data.createdAt is timestamp;
+    }
+
+    // /dataProjects/{projectId} — originalDataJson immutable after creation
+    match /dataProjects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && incoming().keys().hasAll(['ownerId', 'linkedProjectId', 'title', 'datasetName', 'sourceFormat', 'rowCount', 'columnCount', 'originalDataJson', 'columnsJson', 'inspectionJson', 'qualitativeText', 'themesJson', 'notes', 'analysisCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'linkedProjectId', 'title', 'datasetName', 'sourceFormat', 'rowCount', 'columnCount', 'originalDataJson', 'columnsJson', 'inspectionJson', 'qualitativeText', 'themesJson', 'notes', 'analysisCount', 'createdAt', 'updatedAt'])
+        && isValidDataProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidDataProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().originalDataJson == existing().originalDataJson
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedProjectId', 'title', 'qualitativeText', 'themesJson', 'notes', 'analysisCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /dataProjects/{projectId}/runs/{runId}
+      match /runs/{runId} {
+        function parentDataOwned() {
+          return exists(/databases/$(database)/documents/dataProjects/$(projectId))
+            && get(/databases/$(database)/documents/dataProjects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(projectId) && isValidId(runId) && parentDataOwned();
+        allow list: if isVerified() && parentDataOwned();
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(runId)
+          && incoming().keys().hasAll(['ownerId', 'label', 'kind', 'configJson', 'resultJson', 'aiInterpretation', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'label', 'kind', 'configJson', 'resultJson', 'aiInterpretation', 'createdAt'])
+          && isValidDataAnalysisRun(incoming())
+          && incoming().createdAt == request.time
+          && parentDataOwned();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(runId) && parentDataOwned();
+      }
+    }
+
+    // Validation Blueprint: WritingDocument
+    function isValidWritingDocument(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.linkedProjectId is string && data.linkedProjectId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.documentType is string && data.documentType in ['essay', 'report', 'dissertation', 'proposal', 'literature_review', 'technical', 'professional', 'general']
+        && data.tone is string && data.tone in ['academic', 'formal', 'technical', 'concise', 'persuasive', 'clear_general']
+        && data.citationStyle is string && data.citationStyle in ['APA 7', 'Harvard', 'MLA 9', 'Chicago', 'IEEE', 'Vancouver', 'Turabian', 'AMA']
+        && data.originalText is string && data.originalText.size() <= 120000
+        && data.revisedText is string && data.revisedText.size() <= 120000
+        && data.outlineText is string && data.outlineText.size() <= 40000
+        && data.suggestionsJson is string && data.suggestionsJson.size() <= 60000
+        && data.formattingJson is string && data.formattingJson.size() <= 4000
+        && data.citedSourceIdsJson is string && data.citedSourceIdsJson.size() <= 10000
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 500000
+        && data.revisionCount is int && data.revisionCount >= 0 && data.revisionCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WritingRevision
+    function isValidWritingRevision(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.toolUsed is string && data.toolUsed.size() <= 60
+        && data.contentSnapshot is string && data.contentSnapshot.size() <= 120000
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 500000
+        && data.createdAt is timestamp;
+    }
+
+    // /writingDocuments/{docId} — strictly owner-scoped
+    match /writingDocuments/{docId} {
+      allow get: if isVerified() && isValidId(docId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(docId)
+        && incoming().keys().hasAll(['ownerId', 'linkedProjectId', 'title', 'documentType', 'tone', 'citationStyle', 'originalText', 'revisedText', 'outlineText', 'suggestionsJson', 'formattingJson', 'citedSourceIdsJson', 'wordCount', 'revisionCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'linkedProjectId', 'title', 'documentType', 'tone', 'citationStyle', 'originalText', 'revisedText', 'outlineText', 'suggestionsJson', 'formattingJson', 'citedSourceIdsJson', 'wordCount', 'revisionCount', 'createdAt', 'updatedAt'])
+        && isValidWritingDocument(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(docId)
+        && existing().ownerId == request.auth.uid
+        && isValidWritingDocument(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedProjectId', 'title', 'documentType', 'tone', 'citationStyle', 'originalText', 'revisedText', 'outlineText', 'suggestionsJson', 'formattingJson', 'citedSourceIdsJson', 'wordCount', 'revisionCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(docId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /writingDocuments/{docId}/revisions/{revId}
+      match /revisions/{revId} {
+        function parentWritingOwned() {
+          return exists(/databases/$(database)/documents/writingDocuments/$(docId))
+            && get(/databases/$(database)/documents/writingDocuments/$(docId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isVerified() && isValidId(docId) && isValidId(revId) && parentWritingOwned();
+        allow list: if isVerified() && parentWritingOwned();
+        allow create: if isVerified()
+          && isValidId(docId)
+          && isValidId(revId)
+          && incoming().keys().hasAll(['ownerId', 'label', 'toolUsed', 'contentSnapshot', 'wordCount', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'label', 'toolUsed', 'contentSnapshot', 'wordCount', 'createdAt'])
+          && isValidWritingRevision(incoming())
+          && incoming().createdAt == request.time
+          && parentWritingOwned();
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(docId) && isValidId(revId) && parentWritingOwned();
+      }
+    }
+
+    // Validation Blueprint: WorkspaceFolder
+    function isValidWorkspaceFolder(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.color is string && data.color in ['navy', 'blue', 'purple', 'emerald', 'amber', 'slate']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // /folders/{folderId} — strictly owner-scoped
+    match /folders/{folderId} {
+      allow get: if isVerified() && isValidId(folderId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(folderId)
+        && incoming().keys().hasAll(['ownerId', 'name', 'color', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'color', 'createdAt', 'updatedAt'])
+        && isValidWorkspaceFolder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(folderId)
+        && existing().ownerId == request.auth.uid
+        && isValidWorkspaceFolder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(folderId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: FileMeta
+    function isValidFileMeta(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.folderId is string && data.folderId.size() <= 128
+        && data.tagsJson is string && data.tagsJson.size() <= 1000
+        && data.isFavorite is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // /fileMeta/{fileId} — strictly owner-scoped
+    match /fileMeta/{fileId} {
+      allow get: if isVerified() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(fileId)
+        && incoming().keys().hasAll(['ownerId', 'folderId', 'tagsJson', 'isFavorite', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'folderId', 'tagsJson', 'isFavorite', 'updatedAt'])
+        && isValidFileMeta(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(fileId)
+        && existing().ownerId == request.auth.uid
+        && isValidFileMeta(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'tagsJson', 'isFavorite', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: ActivityLog
+    function isValidActivityLog(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.entityType is string && data.entityType in ['project', 'file', 'folder', 'assignment', 'matlab', 'research', 'tutor', 'data', 'writing', 'conversation']
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.title is string && data.title.size() <= 180
+        && data.studio is string && (isStudio(data.studio) || data.studio == 'general')
+        && data.createdAt is timestamp;
+    }
+
+    // /activityLogs/{logId} — immutable owner-scoped timeline
+    match /activityLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(logId)
+        && incoming().keys().hasAll(['ownerId', 'action', 'entityType', 'entityId', 'title', 'studio', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerId', 'action', 'entityType', 'entityId', 'title', 'studio', 'createdAt'])
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: AdminRecord
+    function isValidAdminRecord(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role is string && data.role in ['owner', 'admin']
+        && data.grantedBy is string && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // /admins/{adminUid} — trusted RBAC roles (ordinary users can only check their own UID)
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (adminUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminUid)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'grantedBy', 'createdAt'])
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role']);
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    // Validation Blueprint: UserControl
+    function isValidUserControl(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.suspended is bool
+        && data.reason is string && data.reason.size() <= 300
+        && data.dailyAiQuotaOverride is int && data.dailyAiQuotaOverride >= 0 && data.dailyAiQuotaOverride <= 100000
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // /userControls/{userId} — account suspension & quota overrides
+    match /userControls/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && incoming().keys().hasAll(['uid', 'suspended', 'reason', 'dailyAiQuotaOverride', 'updatedBy', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'suspended', 'reason', 'dailyAiQuotaOverride', 'updatedBy', 'updatedAt'])
+        && isValidUserControl(incoming())
+        && incoming().uid == userId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidUserControl(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['suspended', 'reason', 'dailyAiQuotaOverride', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Validation Blueprint: PlatformConfig
+    function isValidPlatformConfig(data) {
+      return data.activeModel is string && data.activeModel in ['gemini-helium', 'gemini-2.5-flash', 'gemini-2.5-pro']
+        && data.defaultThinkingLevel is string && data.defaultThinkingLevel in ['low', 'medium', 'high']
+        && data.maxPromptChars is int && data.maxPromptChars >= 1000 && data.maxPromptChars <= 200000
+        && data.requestsPerMinute is int && data.requestsPerMinute >= 10 && data.requestsPerMinute <= 5000
+        && data.aiRequestsPerMinute is int && data.aiRequestsPerMinute >= 1 && data.aiRequestsPerMinute <= 1000
+        && (data.dailyBudgetAlertUsd is int || data.dailyBudgetAlertUsd is float) && data.dailyBudgetAlertUsd >= 0 && data.dailyBudgetAlertUsd <= 100000
+        && data.maintenanceMode is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 400
+        && data.enabledTools is map
+        && data.enabledTools.keys().hasAll(['assignment', 'matlab', 'research', 'ai_studio', 'data', 'writing'])
+        && data.enabledTools.keys().hasOnly(['assignment', 'matlab', 'research', 'ai_studio', 'data', 'writing'])
+        && data.tierQuotas is map
+        && data.tierQuotas.keys().hasAll(['free', 'student', 'researcher'])
+        && data.tierQuotas.keys().hasOnly(['free', 'student', 'researcher'])
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // /platformConfig/{configId} — global runtime settings (single doc 'global')
+    match /platformConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && configId == 'global'
+        && incoming().keys().hasAll(['activeModel', 'defaultThinkingLevel', 'maxPromptChars', 'requestsPerMinute', 'aiRequestsPerMinute', 'dailyBudgetAlertUsd', 'maintenanceMode', 'maintenanceMessage', 'enabledTools', 'tierQuotas', 'updatedBy', 'updatedAt'])
+        && incoming().keys().hasOnly(['activeModel', 'defaultThinkingLevel', 'maxPromptChars', 'requestsPerMinute', 'aiRequestsPerMinute', 'dailyBudgetAlertUsd', 'maintenanceMode', 'maintenanceMessage', 'enabledTools', 'tierQuotas', 'updatedBy', 'updatedAt'])
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Validation Blueprint: PricingPlan
+    function isValidPricingPlan(data) {
+      return data.id is string && data.id in ['free', 'student', 'researcher']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (data.priceMonthlyUsd is int || data.priceMonthlyUsd is float) && data.priceMonthlyUsd >= 0 && data.priceMonthlyUsd <= 10000
+        && data.audience is string && data.audience.size() <= 160
+        && data.dailyAiRequests is int && data.dailyAiRequests >= 0 && data.dailyAiRequests <= 100000
+        && data.maxStorageMb is int && data.maxStorageMb >= 1 && data.maxStorageMb <= 1000000
+        && data.features is list && data.features.size() <= 12
+        && (data.features.size() == 0 || data.features[0] is string)
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // /pricingPlans/{planId} — public catalog readable; admin-only writes
+    match /pricingPlans/{planId} {
+      allow get: if isValidId(planId) && planId in ['free', 'student', 'researcher'];
+      allow list: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(planId)
+        && planId in ['free', 'student', 'researcher']
+        && incoming().keys().hasAll(['id', 'name', 'priceMonthlyUsd', 'audience', 'dailyAiRequests', 'maxStorageMb', 'features', 'active', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'priceMonthlyUsd', 'audience', 'dailyAiRequests', 'maxStorageMb', 'features', 'active', 'updatedAt'])
+        && isValidPricingPlan(incoming())
+        && incoming().id == planId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Validation Blueprint: PlatformAnnouncement
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && data.kind is string && data.kind in ['info', 'warning', 'maintenance', 'feature']
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // /announcements/{announcementId} — verified users read active; admins manage
+    match /announcements/{announcementId} {
+      allow get: if isVerified() && isValidId(announcementId) && (existing().active == true || isAdmin());
+      allow list: if isVerified() && (resource.data.active == true || isAdmin());
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && incoming().keys().hasAll(['title', 'message', 'kind', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['title', 'message', 'kind', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'kind', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // Validation Blueprint: PaymentEvent
+    function isValidPaymentEvent(data) {
+      return data.userId is string && isValidId(data.userId)
+        && data.planId is string && data.planId in ['free', 'student', 'researcher']
+        && (data.amountUsd is int || data.amountUsd is float) && data.amountUsd >= 0 && data.amountUsd <= 100000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
+        && data.status is string && data.status in ['succeeded', 'pending', 'failed', 'refunded']
+        && data.provider is string && data.provider in ['stripe', 'manual']
+        && data.referenceId is string && data.referenceId.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    // /paymentEvents/{eventId} — owner or admin read; admin create/update only
+    match /paymentEvents/{eventId} {
+      allow get: if isVerified() && isValidId(eventId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin()
+        && isValidId(eventId)
+        && incoming().keys().hasAll(['userId', 'planId', 'amountUsd', 'currency', 'status', 'provider', 'referenceId', 'createdAt'])
+        && incoming().keys().hasOnly(['userId', 'planId', 'amountUsd', 'currency', 'status', 'provider', 'referenceId', 'createdAt'])
+        && isValidPaymentEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(eventId)
+        && isValidPaymentEvent(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'referenceId']);
+      allow delete: if false;
+    }
+
+    // Validation Blueprint: AdminAuditLog
+    function isValidAdminAuditLog(data) {
+      return data.actorUid is string && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 200
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType is string && data.targetType in ['user', 'admin', 'plan', 'config', 'announcement', 'rate_limit', 'system']
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // /adminAuditLogs/{logId} — strictly immutable append-only audit trail
+    match /adminAuditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && incoming().keys().hasAll(['actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && incoming().keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidAdminAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

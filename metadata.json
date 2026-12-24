@@ -1,0 +1,6 @@
+{
+  "name": "Academic AI",
+  "description": "Academic Assignments Made Easy — AI-powered platform for university students, college learners, and researchers featuring Assignment Helper, MATLAB AI Lab, Research Studio, Data Analysis Studio, Writing Studio, AI Studio, and persistent workspace storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
